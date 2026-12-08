@@ -81,7 +81,7 @@ def build_pages() -> None:
             shutil.copy(SRC / f, DOCS / f)
     (DOCS / ".nojekyll").write_text("", encoding="utf-8")
     manifest = {
-        "name": "때맞춤 — 반복 일과 D-day", "short_name": "때맞춤", "start_url": "./", "scope": "./", "display": "standalone",
+        "name": "때맞춤 — 반복 일과 D-day", "short_name": "때맞춤", "scope": "./", "display": "standalone",  # start_url 없음 = 추가할 때의 주소(연결 정보 포함)
         "background_color": "#f3f3f1", "theme_color": "#191919", "lang": "ko",
         "icons": [
             {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},

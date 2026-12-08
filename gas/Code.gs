@@ -43,6 +43,7 @@ const SETTINGS = [
   ['AI 요약 모델', 'claude-sonnet-5-5', '브리핑·패턴 분석. 아끼려면 claude-haiku-5-5'],
   ['AI 월 호출 한도', 300, '넘으면 그달은 AI를 부르지 않음 (0 = 제한 없음)'],
   ['환율(원/달러)', 1330, '비용 표시용'],
+  ['웹 앱 주소', '', '배포 › 배포 관리에 나오는 웹 앱 URL(…/exec). 휴대폰 연결 QR·알림 메일 링크에 사용'],
   ['GitHub Pages 주소', '', '예: https://아이디.github.io/ttaematchum/  (휴대폰 연결 링크·QR에 사용)'],
   ['예시 id', '', '예시 일정 지우기용 (직접 고치지 마세요)'],
 ];
@@ -485,9 +486,8 @@ function setup() {
   fixFormulas_();
   const key = accessKey_(true);
   installTriggers(true);
-  const url = webAppUrl_();
   const msg = '준비 완료!\n\n접근 키: ' + key + '\n\n다음 단계: 배포 › 새 배포 › 유형 \'웹 앱\' › 실행: 나 / 액세스 권한: 모든 사용자 › 배포.\n' +
-    (url ? '대시보드: ' + url + '?k=' + key : '배포가 끝나면 메뉴 › 대시보드 열기로 주소를 볼 수 있어요.');
+    '배포가 끝나면 시트를 새로고침하고 메뉴 › 휴대폰·웹앱 연결에서 웹 앱 주소(/exec)를 한 번 넣어 주세요.';
   Logger.log(msg);
   try { SpreadsheetApp.getUi().alert(msg); } catch (e) { /* 편집기에서 실행하면 로그로만 */ }
 }
@@ -505,8 +505,8 @@ function ensureSheet_(name, head, widths) {
 }
 
 function menuOpenDashboard() {
-  const url = webAppUrl_();
-  if (!url) return SpreadsheetApp.getUi().alert('아직 웹 앱으로 배포하지 않았어요.\n배포 › 새 배포 › 웹 앱 (실행: 나 / 액세스 권한: 모든 사용자) 후 다시 눌러 주세요.');
+  const url = webAppUrl_() || askWebAppUrl_();
+  if (!url) return;
   const link = url + '?k=' + accessKey_();
   const html = HtmlService.createHtmlOutput('<div style="font:14px/1.6 sans-serif"><p><a href="' + link + '" target="_blank" style="font-size:16px;font-weight:700">대시보드 열기 →</a></p>' +
     '<p style="color:#666">이 주소를 휴대폰 사파리에서 열고 공유 › 홈 화면에 추가하면 앱처럼 쓸 수 있어요. 주소에 접근 키가 들어 있으니 가족에게만 알려 주세요.</p>' +
@@ -515,8 +515,8 @@ function menuOpenDashboard() {
 }
 
 function menuConnect() {
-  const url = webAppUrl_();
-  if (!url) return SpreadsheetApp.getUi().alert('먼저 웹 앱으로 배포해 주세요 (배포 › 새 배포 › 웹 앱).');
+  const url = webAppUrl_() || askWebAppUrl_();
+  if (!url) return;
   const key = accessKey_();
   const pages = String(readSettings_()['GitHub Pages 주소'] || '').trim();
   const link = pages ? pages.replace(/\/?$/, '/') + '?u=' + encodeURIComponent(url) + '&k=' + encodeURIComponent(key) : url + '?k=' + key;
@@ -598,7 +598,18 @@ function accessKey_(create) {
   return k || '';
 }
 function keyOk_(k) { const real = accessKey_(false); return !!real && typeof k === 'string' && k === real; }
-function webAppUrl_() { try { return ScriptApp.getService().getUrl() || ''; } catch (e) { return ''; } }
+// ScriptApp.getService().getUrl()은 테스트 주소(/dev)나 다른 배포 주소를 돌려줄 때가 있어, 설정 탭에 넣은 주소를 씀
+const EXEC_RE = /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/;
+function webAppUrl_() { const u = String(readSettings_()['웹 앱 주소'] || '').trim().replace(/\/$/, ''); return EXEC_RE.test(u) ? u : ''; }
+function askWebAppUrl_() {
+  const ui = SpreadsheetApp.getUi();
+  const r = ui.prompt('웹 앱 주소', 'Apps Script › 배포 › 배포 관리에서 웹 앱 URL을 복사해 붙여 넣으세요.\n(https://script.google.com/macros/s/…/exec 처럼 /exec로 끝나는 주소)', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return '';
+  const u = String(r.getResponseText() || '').trim().replace(/\/$/, '');
+  if (!EXEC_RE.test(u)) { ui.alert(/\/dev$/.test(u) ? '/dev로 끝나는 주소는 테스트용이라 휴대폰에서 열리지 않아요. 배포 관리의 /exec 주소를 넣어 주세요.' : '…/exec로 끝나는 웹 앱 주소가 아니에요. 배포 › 배포 관리에서 다시 복사해 주세요.'); return ''; }
+  writeSetting_('웹 앱 주소', u);
+  return u;
+}
 
 /* ===================== 날짜 · D-day 계산 (app.js와 같은 규칙) ===================== */
 function ss_() { return SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SHEET_ID')); }

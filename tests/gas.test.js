@@ -8,7 +8,8 @@ const same = (a, b) => assert.strictEqual(JSON.stringify(a), JSON.stringify(b));
 let pass = 0; const ok = (name, fn) => { fn(); pass++; console.log('  ✓', name); };
 
 let aiReply = (url, o, n) => ({ code: 200, body: JSON.stringify({ content: [{ type: 'text', text: '{"actions":[],"message":"ok"}' }], usage: { input_tokens: 1500, output_tokens: 150 }, stop_reason: 'end_turn' }) });
-const env = makeEnv({ gasDir: GAS, quiet: true, fetch: (u, o, n) => aiReply(u, o, n) });
+const promptAnswers = [];
+const env = makeEnv({ gasDir: GAS, quiet: true, promptAnswers, fetch: (u, o, n) => aiReply(u, o, n) });
 const { ctx, sheets, props } = env;
 const T = () => sheets['할일'], L = () => sheets['이행기록'];
 
@@ -150,7 +151,7 @@ ok('매일 알림 이메일 + ntfy, 주간 브리핑', () => {
   aiReply = (u) => (u.includes('ntfy') ? { code: 200, body: '{}' } : { code: 200, body: JSON.stringify({ content: [{ type: 'text', text: '{"headline":"이번 주","items":[{"taskId":null,"name":"염색","when":"D+7","action":"예약"}],"combine":null,"tip":"겨울 팁"}' }], usage: { input_tokens: 1, output_tokens: 1 } }) });
   const msg = ctx.dailyNotify(true);
   assert.match(msg, /이메일\(me@example.com\), ntfy/);
-  const m = env.mails[env.mails.length - 1]; assert.match(m.subject, /챙길 일 \d+건/); assert.match(m.htmlBody, /\?k=/);
+  const m = env.mails[env.mails.length - 1]; assert.match(m.subject, /챙길 일 \d+건/);
   assert.match(ctx.dailyNotify({ triggerUid: 1 }), /^때맞춤|꺼져|챙길/); // 트리거 이벤트 객체가 와도 설정을 따름
   assert.match(ctx.weeklyBriefing(true), /이번 주 → /);
   assert.match(ctx.weeklyBriefing({}), /꺼져 있어요/);
@@ -175,6 +176,26 @@ ok('대시보드 HTML: 접근 키가 맞을 때만', () => {
   assert.match(ctx.doGet({ parameter: { k: 'nope' } }).getContent(), /접근 키가 필요/);
   const ping = JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify({ k: K, action: 'ping' }) } }).getContent());
   same(ping, { ok: true, data: { app: 'ttaematchum', version: '1.0.0' } });
+});
+
+ok('휴대폰 연결: 웹 앱 주소를 물어보고(/dev 거부) 설정 탭에 저장, QR에 /exec 주소', () => {
+  const s = sheets['설정'];
+  const i = s.rows().findIndex(r => r[0] === '웹 앱 주소'); if (i >= 0) s.put(i + 2, 2, '');
+  promptAnswers.push('https://script.google.com/macros/s/AKfyc_DEV/dev');
+  ctx.menuConnect();
+  assert.ok(env.alerts.some(a => /테스트용/.test(a)));
+  const exec = 'https://script.google.com/macros/s/AKfycbx-REAL_id/exec';
+  promptAnswers.push(exec);
+  const before = env.dialogs.length;
+  ctx.menuConnect();
+  assert.strictEqual(env.dialogs.length, before + 1);
+  assert.ok(s.rows().some(r => r[0] === '웹 앱 주소' && r[1] === exec));
+  assert.ok(env.dialogs[env.dialogs.length - 1].getContent().includes(exec));
+  ctx.menuConnect(); // 두 번째부터는 묻지 않음
+  assert.strictEqual(promptAnswers.length, 0);
+  ctx.menuSample();
+  assert.match(ctx.dailyNotify(true), /이메일/);
+  assert.ok(env.mails[env.mails.length - 1].htmlBody.includes(exec + '?k='));
 });
 
 console.log(`\n${pass}개 시험 통과`);

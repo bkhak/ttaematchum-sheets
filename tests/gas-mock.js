@@ -46,7 +46,7 @@ class Sheet {
 for (const k of ['setFrozenRows', 'setColumnWidth', 'setConditionalFormatRules']) Sheet.prototype[k] = function () { return this; };
 
 function makeEnv(opts = {}) {
-  const sheets = {}, props = {}, mails = [], fetches = [], triggers = [], alerts = [];
+  const sheets = {}, props = {}, mails = [], fetches = [], triggers = [], alerts = [], dialogs = [];
   const ss = {
     getSheetByName: n => sheets[n] || null,
     insertSheet: n => (sheets[n] = new Sheet(n)),
@@ -66,7 +66,7 @@ function makeEnv(opts = {}) {
     console, Date, JSON, Math, Intl,
     SpreadsheetApp: {
       getActiveSpreadsheet: () => ss, openById: () => ss,
-      getUi: () => ({ alert: (m) => { alerts.push(m); return 'YES'; }, createMenu: () => chain(), ButtonSet: { YES_NO: 'YES_NO' }, Button: { YES: 'YES' }, showModalDialog: (h, t) => alerts.push('dialog:' + t) }),
+      getUi: () => ({ alert: (m) => { alerts.push(m); return 'YES'; }, prompt: () => { const a = (opts.promptAnswers || []).shift() || ''; return { getSelectedButton: () => 'OK', getResponseText: () => a }; }, createMenu: () => chain(), ButtonSet: { YES_NO: 'YES_NO', OK_CANCEL: 'OK_CANCEL' }, Button: { YES: 'YES', OK: 'OK' }, showModalDialog: (h, t) => { alerts.push('dialog:' + t); dialogs.push(h); } }),
       newDataValidation: () => chain(), newConditionalFormatRule: () => chain(),
     },
     Session: { getScriptTimeZone: () => 'Asia/Seoul', getEffectiveUser: () => ({ getEmail: () => 'me@example.com' }) },
@@ -78,7 +78,7 @@ function makeEnv(opts = {}) {
     ContentService: { createTextOutput: s => ({ content: s, setMimeType() { return this; }, getContent() { return s; } }), MimeType: { JSON: 'JSON' } },
     HtmlService: {
       createTemplateFromFile: name => { const t = { evaluate: () => output(tmpl(fs.readFileSync(path.join(opts.gasDir, name + '.html'), 'utf8'), t)) }; return t; },
-      createTemplate: src => { const t = { evaluate: () => output(src) }; return t; },
+      createTemplate: src => { const t = { evaluate: () => output(tmpl(src.replace(/<\? if[\s\S]*?<\? } \?>/g, ''), t)) }; return t; },
       createHtmlOutput: s => output(s),
     },
     ScriptApp: {
@@ -90,6 +90,6 @@ function makeEnv(opts = {}) {
   };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(opts.gasDir, 'Code.gs'), 'utf8'), ctx, { filename: 'Code.gs' });
-  return { ctx, ss, sheets, props, mails, fetches, triggers, alerts };
+  return { ctx, ss, sheets, props, mails, fetches, triggers, alerts, dialogs };
 }
 module.exports = { makeEnv };

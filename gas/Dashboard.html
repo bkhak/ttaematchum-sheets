@@ -756,7 +756,7 @@ const gasRunTransport = key => (action, payload) => new Promise((res, rej) => {
 const fetchTransport = (url, key) => async (action, payload) => {
   let r, j;
   try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ k: key, action, payload }) }); }
-  catch { throw new Error('구글 웹 앱에 연결하지 못했어요. 인터넷 연결과 웹 앱 주소를 확인하세요.'); }
+  catch { throw new Error('구글 웹 앱에 연결하지 못했어요. ① 웹 앱 주소가 배포 관리의 …/exec 주소인지 ② 배포의 액세스 권한이 \'모든 사용자\'인지 확인하세요.'); }
   try { j = await r.json(); } catch { throw new Error('웹 앱 응답을 읽지 못했어요. 배포의 액세스 권한이 \'모든 사용자\'인지 확인하세요.'); }
   if (!j || !j.ok) throw new Error((j && j.error) || '웹 앱 오류');
   return j.data;
@@ -1553,7 +1553,8 @@ async function connectPages(url, key) { // GitHub Pages 웹앱 → Apps Script �
 async function submitConnect(e) {
   e.preventDefault();
   const url = $('#cUrl').value.trim(), key = $('#cKey').value.trim();
-  if (!/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) { $('#cMsg').textContent = 'https://script.google.com/macros/s/…/exec 형태의 주소를 넣으세요.'; return; }
+  if (/\/dev\/?$/.test(url)) { $('#cMsg').textContent = '/dev로 끝나는 주소는 테스트용이라 연결되지 않아요. 배포 › 배포 관리의 …/exec 주소를 넣으세요.'; return; }
+  if (!/^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec\/?$/.test(url)) { $('#cMsg').textContent = 'https://script.google.com/macros/s/…/exec 형태의 주소를 넣으세요.'; return; }
   $('#cMsg').textContent = '연결하는 중…';
   try { await connectPages(url, key); saveConn(url, key); $('#dlgConnect').close(); banner(''); toast('구글 시트에 연결했어요'); }
   catch (err) { $('#cMsg').textContent = err.message; }
@@ -1571,8 +1572,11 @@ async function init() {
     else if (mode === 'gas') { S.store = new GasStore(gasRunTransport(window.__TTM_KEY__ || '')); S.ai = new GasAI(S.store); await S.store.open(onData); }
     else if (mode === 'pages') {
       if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-      const qs = new URLSearchParams(location.search);
-      if (qs.get('u') && qs.get('k')) { saveConn(qs.get('u'), qs.get('k')); history.replaceState(null, '', location.pathname); } // 시트 메뉴의 연결 링크·QR
+      // 시트 메뉴의 QR 링크(?u=웹앱주소&k=접근키). 주소에 그대로 두어야 '홈 화면에 추가'한 앱도 이 정보를 가지고 시작함
+      // (아이폰 홈 화면 앱은 사파리와 저장 공간이 따로라 사파리에 저장한 연결을 못 봄)
+      const qs = new URLSearchParams(location.search), c0 = loadConn();
+      const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+      if (qs.get('u') && qs.get('k') && (!standalone || !c0.url || !c0.key)) saveConn(qs.get('u'), qs.get('k'));
       const c = loadConn();
       if (!c.url || !c.key) openConnect(c);
       else await connectPages(c.url, c.key).catch(err => openConnect(c, err.message));
