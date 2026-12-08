@@ -386,6 +386,7 @@ function renderHeader() {
   const next = rows.filter(r => r.c.left != null && r.c.left >= 0).sort((a, b) => a.c.left - b.c.left)[0];
   $('#subline').textContent = rows.length ? `· 관리 중 ${rows.length}건${next ? ` · 다음: ${next.t.name} ${ddayText(next.c.left)}` : ''}` : '';
   $('#todayLabel').textContent = longDate(S.today);
+  $('#btnRefresh').hidden = !(S.store && typeof S.store.refresh === 'function');
   $('#modeBadge').textContent = { server: '서버 · 가족 공용', gas: '구글 시트 · 가족 공용', db: 'Claude 앱 · 내 계정', local: '이 브라우저' }[S.store ? S.store.kind : ''] || '';
 }
 
@@ -1029,6 +1030,7 @@ async function applySug(i) {
 function setSetting(k, v) { S.data.settings[k] = v; renderAll(); S.store.putSettings({ ...set() }).catch(() => {}); }
 function bind() {
   $('#btnAdd').onclick = () => openTask();
+  $('#btnRefresh').onclick = refreshData;
   $('#btnCats').onclick = openCats;
   $('#btnSettings').onclick = openSettings;
   document.addEventListener('click', e => { const c = e.target.closest('[data-close]'); if (c) c.closest('dialog').close(); });
@@ -1096,6 +1098,17 @@ function bind() {
   };
   $('#ioFile').onchange = async e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) $('#ioBox').value = await f.text(); };
   $('#ioApply').onclick = applyImport;
+}
+
+/* ---------- 새로고침: 시트·서버의 최신 내용 다시 불러오기 (가족이 고친 내용, 시트에서 직접 고친 내용) ---------- */
+async function refreshData() {
+  const b = $('#btnRefresh');
+  if (!S.store || typeof S.store.refresh !== 'function' || b.disabled) return;
+  b.disabled = true; b.classList.add('spin');
+  S.today = todayISO();
+  try { await S.store.refresh(); toast('최신 내용으로 새로 불러왔어요'); }
+  catch (e) { toast((e && e.message) || '불러오지 못했어요. 잠시 뒤 다시 눌러 주세요.'); }
+  b.disabled = false; b.classList.remove('spin');
 }
 
 /* ---------- 시작 ---------- */
