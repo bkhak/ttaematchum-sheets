@@ -2,240 +2,227 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>때맞춤 반복 일과 대시보드</title>
-<meta name="theme-color" content="#191919">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="때맞춤">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="styles.css?v=1.0.1">
+<meta name="theme-color" content="#191919">
+<title>때맞춤</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+html,body{margin:0;height:100%;background:#191919;color:#fff;font:16px/1.5 system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif}
+html.app,html.app body{overflow:hidden;overscroll-behavior:none;background:#f3f3f1}
+.vp{position:fixed;inset:0;visibility:hidden;pointer-events:none}
+#probe{position:fixed;top:0;left:0;width:0;height:0;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);visibility:hidden}
+/* 앱 화면 상자: 화면 끝까지 채움(홈 화면 앱에서는 layout()이 높이를 실제 화면 높이로 바꿈) */
+.frame{position:fixed;top:0;right:0;bottom:0;left:0;background:#f3f3f1;display:none}
+.frame iframe{width:100%;height:100%;border:0;display:block}
+@media (prefers-color-scheme:dark){html.app,html.app body,.frame{background:#0e0e0f}}
+#gate{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;box-sizing:border-box;text-align:center}
+#gate img{width:84px;height:84px;border-radius:20px;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+#gate h1{font-size:20px;margin:0}
+#gate p{margin:0;color:#c2c2c2;font-size:14px;max-width:320px}
+#gate form{display:flex;flex-direction:column;gap:10px;width:100%;max-width:320px}
+#gate input{font-size:16px;padding:12px;border-radius:10px;border:1px solid #4a4a4c;background:#232325;color:#fff;min-width:0}
+#gate button{font-size:16px;padding:12px;border-radius:10px;border:0;background:#d23233;color:#fff;font-weight:700}
+.hide{display:none!important}
+</style>
 </head>
 <body>
-<header class="top">
-  <div class="wrap">
-    <div class="brand">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="5" width="26" height="24" rx="6" fill="currentColor"/><rect x="3" y="5" width="26" height="7" rx="3" fill="#d23233"/><path d="M10.5 20.5l3.6 3.4 7.4-8" fill="none" style="stroke:var(--paper)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 3v5M22 3v5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-      <span>때맞춤</span>
-    </div>
-    <span class="mode" id="modeBadge">불러오는 중</span>
-    <button class="icon-btn" id="btnRefresh" type="button" aria-label="새로고침" title="새로고침 — 시트의 최신 내용 불러오기" hidden><svg class="i"><use href="#i-refresh"/></svg></button>
-    <button class="icon-btn" id="btnCats" type="button" aria-label="카테고리 관리" title="카테고리 관리"><svg class="i"><use href="#i-tag"/></svg></button>
-    <button class="icon-btn" id="btnSettings" type="button" aria-label="설정" title="설정"><svg class="i"><use href="#i-settings"/></svg></button>
-    <button class="btn primary" id="btnAdd" type="button" aria-label="할 일 추가"><svg class="i"><use href="#i-plus"/></svg><span>할 일 추가</span></button>
-  </div>
-</header>
-
-<main class="wrap" id="app">
-  <section class="hero" aria-live="polite">
-    <div>
-      <h1 id="headline">불러오는 중…</h1>
-      <p><span class="date" id="todayLabel"></span> <span id="subline"></span></p>
-    </div>
-  </section>
-  <div class="banner" id="banner" hidden></div>
-
-  <section class="aibar" id="aiBar" hidden>
-    <form id="aiForm" autocomplete="off">
-      <span class="spark" aria-hidden="true"><svg class="i"><use href="#i-spark"/></svg></span>
-      <input type="text" id="aiInput" maxlength="500" placeholder="예: 어제 머리 잘랐어 · 에어컨 필터 3개월마다, 오늘 청소함" aria-label="말로 기록하기">
-      <label class="icon-btn" id="receiptBtn" title="영수증·명세서 사진으로 기록" aria-label="영수증 사진으로 기록" hidden>
-        <svg class="i"><use href="#i-camera"/></svg>
-        <input type="file" id="receiptFile" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
-      </label>
-      <button class="btn primary sm" type="submit">기록</button>
-    </form>
-    <div id="proposal"></div>
-  </section>
-
-  <section class="tiles" id="tiles" aria-label="상태 요약"></section>
-
-  <section class="panel timeline" aria-labelledby="tlTitle">
-    <div class="panel-h">
-      <h2 id="tlTitle">다가오는 일정</h2>
-      <div class="legend" id="tlLegend"></div>
-      <div class="seg sp" role="group" aria-label="기간" id="horizonSeg">
-        <button type="button" data-h="30">30일</button><button type="button" data-h="60">60일</button><button type="button" data-h="90">90일</button><button type="button" data-h="180">6개월</button>
-      </div>
-    </div>
-    <div class="tl-fig" id="timeline"></div>
-  </section>
-
-  <div class="layout">
-    <section aria-label="할 일 목록">
-      <div class="toolbar">
-        <div class="chips" id="catChips" role="group" aria-label="카테고리"></div>
-        <label class="search"><svg class="i"><use href="#i-search"/></svg><input type="search" id="q" placeholder="검색" aria-label="이름 검색"></label>
-        <select class="sel" id="sort" aria-label="정렬">
-          <option value="urgent">임박한 순</option><option value="elapsed">오래 지난 순</option><option value="name">이름 순</option><option value="category">카테고리 순</option>
-        </select>
-      </div>
-      <div class="filter-note" id="filterNote" hidden></div>
-      <div class="cards" id="cards"></div>
-      <p class="sample-note" id="sampleNote" hidden>지금 보이는 할 일은 예시입니다. <button class="btn ghost sm" id="clearSample" type="button">예시 지우기</button></p>
-    </section>
-
-    <aside>
-      <section class="panel" aria-labelledby="aiTitle">
-        <div class="panel-h"><h2 id="aiTitle">AI 도우미</h2></div>
-        <div id="aiPanel"></div>
-      </section>
-      <section class="panel" aria-labelledby="stTitle">
-        <div class="panel-h"><h2 id="stTitle">카테고리별 상태</h2></div>
-        <div class="legend" style="margin-bottom:10px"><span><i class="dot s-overdue"></i>지남</span><span><i class="dot s-today"></i>오늘</span><span><i class="dot s-soon"></i>임박</span><span><i class="dot s-ok"></i>여유</span><span><i class="dot s-none"></i>목표 없음</span></div>
-        <div class="stat-rows" id="catStatus"></div>
-      </section>
-      <section class="panel" aria-labelledby="rcTitle">
-        <div class="panel-h"><h2 id="rcTitle">최근 이행 기록</h2></div>
-        <ul class="recent" id="recent"></ul>
-      </section>
-    </aside>
-  </div>
-</main>
-
-<!-- 할 일 추가·수정 -->
-<dialog id="dlgTask">
-  <form id="taskForm" method="dialog">
-    <h3><span id="taskTitle">할 일 추가</span><button class="icon-btn x" type="button" data-close aria-label="닫기"><svg class="i"><use href="#i-x"/></svg></button></h3>
-    <label class="field"><span>이름</span>
-      <div class="inline"><input id="fName" required maxlength="60" placeholder="예: 수전필터 교체"><button class="btn sm" type="button" id="btnSuggest" hidden><svg class="i"><use href="#i-spark"/></svg>AI 추천</button></div>
-    </label>
-    <div id="suggestBox"></div>
-    <label class="field"><span>카테고리</span><select id="fCat"></select></label>
-    <label class="field"><span>마지막으로 한 날 (이행일·기준일)</span>
-      <div class="inline"><input type="date" id="fLast"><button class="btn sm" type="button" id="fLastToday">오늘</button></div>
-      <span class="hint">이 날부터 경과일을 셉니다. 개통일·구입일 같은 기준일도 여기에.</span>
-    </label>
-    <div class="field"><span>반복 주기</span>
-      <div class="inline"><input type="number" id="fCycleVal" min="1" max="3650" inputmode="numeric" placeholder="3"><select id="fCycleUnit"><option value="day">일마다</option><option value="week">주마다</option><option value="month" selected>개월마다</option><option value="year">년마다</option></select></div>
-      <label class="check"><input type="checkbox" id="fNoCycle"> 반복하지 않음 (목표일만 셈)</label>
-    </div>
-    <label class="field"><span>목표일 (선택)</span><input type="date" id="fTarget">
-      <span class="hint">비워 두면 '마지막으로 한 날 + 주기'로 자동 계산합니다.</span></label>
-    <label class="field"><span>미리 알림</span>
-      <div class="inline"><input type="number" id="fRemind" min="0" max="365" inputmode="numeric"><span class="muted">일 전부터 '임박'으로 표시</span></div></label>
-    <label class="field"><span>메모</span><textarea id="fNotes" maxlength="500" placeholder="모델명, 주행거리, 가게 이름 등"></textarea></label>
-    <div class="preview" id="taskPreview"></div>
-    <div class="d-actions">
-      <button class="btn danger left" type="button" id="btnDelete" hidden>삭제</button>
-      <button class="btn" type="button" data-close>취소</button>
-      <button class="btn primary" type="submit">저장</button>
-    </div>
+<div id="probe"></div>
+<div id="gate">
+  <img id="gIcon" src="apple-touch-icon.png" alt="">
+  <h1 id="gTitle">때맞춤</h1>
+  <p id="gMsg">불러오는 중…</p>
+  <form id="gForm" class="hide">
+    <input id="gKey" aria-label="접근 키 또는 연결 링크" spellcheck="false" placeholder="접근 키 또는 연결 링크" autocomplete="off" autocapitalize="off">
+    <button>열기</button>
   </form>
-</dialog>
+</div>
+<div class="vp" id="vp"></div>
+<div class="frame" id="frame"><iframe id="app" title="때맞춤" allow="clipboard-write"></iframe></div>
+<script>
+/* ===== 설정: Apps Script 웹앱 배포 주소(/exec)로 바꿔 주세요 =====
+ * 다른 앱(가계부·우리동·환율지기)과 같은 방식입니다. 비워 두면(배포ID 그대로) 시트 메뉴의 QR 링크에 든 주소를 씁니다. */
+const CONFIG = {
+  EXEC_URL: 'https://script.google.com/macros/s/AKfycbzBqlA9w5GR4jYPJS1IamXdwaek2umtSe_-dF5jaXSat1T5NumnGNVkj-s27sXS0UG6/exec'
+};
 
-<!-- 완료 기록 -->
-<dialog id="dlgDone">
-  <form id="doneForm" method="dialog">
-    <h3><span id="doneTitle">완료 기록</span><button class="icon-btn x" type="button" data-close aria-label="닫기"><svg class="i"><use href="#i-x"/></svg></button></h3>
-    <label class="field"><span>한 날</span><input type="date" id="dDate" required></label>
-    <label class="field"><span>메모 (선택)</span><input id="dNote" maxlength="120" placeholder="예: 필터 모델 ○○, 45,200km"></label>
-    <label class="field"><span>다음 목표일</span><input type="date" id="dNext"><span class="hint" id="dNextHint"></span></label>
-    <div class="d-actions"><button class="btn" type="button" data-close>취소</button><button class="btn primary" type="submit"><svg class="i"><use href="#i-check"/></svg>완료 기록</button></div>
-  </form>
-</dialog>
+const $ = s => document.querySelector(s);
+const LS = {
+  get: k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } },
+  set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} }
+};
 
-<!-- 이행 기록 -->
-<dialog id="dlgHist">
-  <div class="body">
-    <h3><span id="histTitle">이행 기록</span><button class="icon-btn x" type="button" data-close aria-label="닫기"><svg class="i"><use href="#i-x"/></svg></button></h3>
-    <div class="kv" id="histKv"></div>
-    <div class="hist-fig" id="histFig" aria-label="이행 간격 막대그래프"></div>
-    <ul class="hist-list" id="histList"></ul>
-    <div class="d-actions"><button class="btn left" type="button" id="histEdit"><svg class="i"><use href="#i-edit"/></svg>수정</button><button class="btn primary" type="button" id="histDone"><svg class="i"><use href="#i-check"/></svg>완료 기록</button></div>
-  </div>
-</dialog>
+const EXEC_RE = /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/;
+const FIXED = EXEC_RE.test(CONFIG.EXEC_URL) ? CONFIG.EXEC_URL : '';
+let EXEC = '';
 
-<!-- 카테고리 -->
-<dialog id="dlgCats">
-  <form id="catsForm" method="dialog">
-    <h3>카테고리 관리<button class="icon-btn x" type="button" data-close aria-label="닫기"><svg class="i"><use href="#i-x"/></svg></button></h3>
-    <p class="muted small" style="margin:0">색은 색약자도 구별되도록 검증한 8가지 중에서 고릅니다. 할 일이 있는 카테고리는 지울 수 없습니다.</p>
-    <div class="cat-edit" id="catEdit"></div>
-    <button class="btn sm" type="button" id="catAdd"><svg class="i"><use href="#i-plus"/></svg>카테고리 추가</button>
-    <div class="d-actions"><button class="btn" type="button" data-close>취소</button><button class="btn primary" type="submit">저장</button></div>
-  </form>
-</dialog>
+/* 글에서 연결 정보 읽기: #u=주소&k=키 (새 QR) · ?u=주소&k=키 (예전 QR·홈 화면 아이콘) · …/exec?k=키 (대시보드 주소) */
+function parseLink(text) {
+  text = String(text || '').trim();
+  const q = n => { const m = text.match(new RegExp('[?#&]' + n + '=([^&#\\s]+)')); try { return m ? decodeURIComponent(m[1]).trim() : ''; } catch (e) { return ''; } };
+  let url = q('u') || text.split(/[?#]/)[0];
+  url = url.replace(/\/$/, '');
+  return { url: EXEC_RE.test(url) ? url : '', key: q('k') };
+}
+/* 연결 정보를 주소의 # 뒤에 남겨 둠: '홈 화면에 추가'한 앱도 이 주소로 시작하므로 키를 다시 묻지 않음.
+ * (# 뒤는 GitHub 서버로 보내지지 않음) */
+function keepInAddress(url, key) {
+  const dbg = /[#&]dbg=1/.test(location.hash) ? '&dbg=1' : '';
+  history.replaceState(null, '', location.pathname + '#' + (FIXED ? '' : 'u=' + encodeURIComponent(url) + '&') + 'k=' + encodeURIComponent(key) + dbg);
+}
+function remember(url, key) { LS.set('ttaematchum.gasUrl', url); LS.set('ttaematchum.gasKey', key); }   // 예전 화면과 같은 이름 → 이미 연결한 기기는 그대로
 
-<!-- 설정 -->
-<dialog id="dlgSettings">
-  <div class="body">
-    <h3>설정<button class="icon-btn x" type="button" data-close aria-label="닫기"><svg class="i"><use href="#i-x"/></svg></button></h3>
-    <label class="field"><span>기본 미리 알림</span>
-      <div class="inline"><input type="number" id="sRemind" min="0" max="60" inputmode="numeric"><span class="muted">일 전부터 '임박'</span></div>
-      <span class="hint">할 일마다 따로 정하지 않았을 때 씁니다.</span></label>
-    <div class="field"><span>저장 위치</span><span class="hint" id="sStorage"></span></div>
-    <div class="field"><span>AI</span><span class="hint" id="sAi"></span></div>
-    <div class="field"><span>백업</span>
-      <div class="inline" style="flex-wrap:wrap"><button class="btn sm" type="button" id="btnReconnect" hidden>연결 바꾸기</button><button class="btn sm" type="button" id="btnExport">내보내기</button><button class="btn sm" type="button" id="btnImport">가져오기</button><button class="btn sm" type="button" id="btnSample">예시 일정 넣기</button></div>
-      <textarea class="code" id="ioBox" hidden spellcheck="false" aria-label="백업 데이터(JSON)"></textarea>
-      <div class="inline" id="ioRow" hidden><span class="hint" id="ioHint"></span><button class="btn sm" type="button" id="ioCopy">복사</button><button class="btn sm" type="button" id="ioSave">파일로 저장</button><button class="btn sm primary" type="button" id="ioApply">이 내용으로 바꾸기</button></div>
-      <input type="file" id="ioFile" accept="application/json,.json" hidden>
-    </div>
-    <div class="d-actions"><button class="btn danger left" type="button" id="btnWipe">모든 할 일 지우기</button><button class="btn" type="button" data-close>닫기</button><button class="btn primary" type="button" id="btnSaveSettings">저장</button></div>
-  </div>
-</dialog>
+/* ── 홈 화면 앱 화면 맞추기 (우리동·환율지기 시작 페이지와 같은 방식) ──
+ * iOS 홈 화면 앱(웹 앱으로 열기)에서는
+ *  1) 실행 직후 안전 영역(상태 막대·홈 막대) 값이 0으로 나오거나,
+ *  2) 창 높이가 상태 막대만큼 짧게 계산돼 아래에 빈 띠가 생깁니다(키보드를 열고 닫은 뒤에도).
+ * 그래서 홈 화면 앱일 때는 html·body·앱 상자 높이를 실제 화면 높이(screen)로 잡고,
+ * 0으로 나온 안전 영역은 기기 크기로 짐작해 채웁니다. Safari 탭에서 열면 보정하지 않습니다. */
+function isStandalone() {
+  return navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+}
+function measure() {
+  const cs = getComputedStyle($('#probe'));
+  const rt = Math.round(parseFloat(cs.paddingTop) || 0), rb = Math.round(parseFloat(cs.paddingBottom) || 0);
+  const sw = Math.min(screen.width, screen.height), sh = Math.max(screen.width, screen.height);
+  const portrait = window.innerHeight >= window.innerWidth;
+  const st = isStandalone();
+  let top = rt, bottom = rb;
+  if (st && portrait) {
+    const faceId = sh >= 812;                      // 홈 버튼 없는 아이폰
+    if (top < 20) top = sh >= 852 ? 59 : (faceId ? 47 : 20);  // 다이내믹 아일랜드 59 · 노치 47 · 홈 버튼 20
+    if (bottom < 10 && faceId) bottom = 34;
+  }
+  return { rt, rb, top: Math.min(top, 64), bottom: Math.min(bottom, 34), standalone: st, portrait,
+    full: st ? (portrait ? sh : sw) : 0, ih: window.innerHeight, vv: window.visualViewport ? Math.round(window.visualViewport.height) : 0, sh };
+}
+function keyboardOpen() {
+  return !!(window.visualViewport && window.visualViewport.height < window.innerHeight - 120);
+}
+let frameBox = null, frameWin = null, lastSent = '';
+function layout() {
+  if (!frameBox) return;
+  const m = measure();
+  if (m.standalone && m.full) {
+    const h = Math.max(m.full, window.innerHeight);
+    document.documentElement.style.height = h + 'px';
+    document.body.style.height = h + 'px';
+    frameBox.style.position = 'absolute';
+    frameBox.style.bottom = 'auto';
+    frameBox.style.height = h + 'px';
+  } else {
+    document.documentElement.style.height = document.body.style.height = '';
+    frameBox.style.position = frameBox.style.bottom = frameBox.style.height = '';
+  }
+  if (!keyboardOpen() && (window.scrollY || window.scrollX)) window.scrollTo(0, 0);
+  send(m);
+}
+/* 키보드를 닫은 뒤 iOS가 줄어든 화면 크기를 그대로 두는 문제: 전체 화면 요소를 한 번 숨겼다 보여 다시 계산 */
+function heal() {
+  const vp = $('#vp');
+  vp.style.display = 'none'; void vp.offsetHeight; vp.style.display = '';
+  if (!keyboardOpen()) window.scrollTo(0, 0);
+  layout();
+}
+function send(m) {
+  if (!frameWin) return;
+  const msg = { ttm: 'insets', top: m.top, bottom: m.bottom };
+  const key = JSON.stringify(msg);
+  if (key === lastSent) return;
+  lastSent = key;
+  try { frameWin.postMessage(msg, '*'); } catch (e) {}
+}
 
-<!-- 구글 시트 연결 (GitHub Pages 웹앱) -->
-<dialog id="dlgConnect">
-  <form id="connectForm" method="dialog">
-    <h3>구글 시트 연결</h3>
-    <p class="muted small" style="margin:0">구글 시트 메뉴 <b>때맞춤 › 휴대폰·웹앱 연결</b>에 나오는 웹 앱 주소와 접근 키를 넣으세요. 그 창의 QR 코드를 휴대폰 카메라로 찍으면 자동으로 채워집니다. 이 기기에만 저장됩니다.</p>
-    <label class="field"><span>웹 앱 주소</span><input id="cUrl" type="url" required placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
-    <label class="field"><span>접근 키</span><input id="cKey" required autocomplete="off" spellcheck="false"></label>
-    <p class="small" id="cMsg" style="margin:0;color:var(--red)" aria-live="polite"></p>
-    <div class="d-actions"><button class="btn primary" type="submit">연결</button></div>
-  </form>
-</dialog>
+function fromGoogle(origin) {
+  return /^https:\/\/([a-z0-9-]+\.)*(googleusercontent\.com|google\.com)$/.test(origin);
+}
 
-<!-- 확인 -->
-<dialog id="dlgConfirm">
-  <div class="body">
-    <h3 id="cfTitle">확인</h3>
-    <p id="cfMsg" style="margin:0"></p>
-    <div class="d-actions"><button class="btn" type="button" id="cfNo">취소</button><button class="btn primary" type="button" id="cfYes">확인</button></div>
-  </div>
-</dialog>
+window.addEventListener('message', e => {
+  if (!fromGoogle(e.origin)) return;
+  const d = e.data;
+  if (!d || typeof d !== 'object' || !d.ttm) return;
+  if (d.ttm === 'hello') { frameWin = e.source; lastSent = ''; send(measure()); }
+  else if (d.ttm === 'blur') setTimeout(heal, 140);
+});
 
-<div class="toast" id="toast" role="status" hidden><span id="toastMsg"></span><button type="button" id="toastAct" hidden>되돌리기</button></div>
-<div class="tip" id="tip" hidden></div>
+/* 키가 정말 틀렸을 때만 다시 물어봄. 인터넷이 끊기거나 구글 응답이 늦은 것은 키 문제가 아니므로 묻지 않음 */
+async function checkKey(key) {
+  try {
+    const r = await fetch(EXEC + '?api=ping&k=' + encodeURIComponent(key), { redirect: 'follow' });
+    const j = await r.json();
+    if (j && j.ok === false && /접근 키/.test(j.error || '')) showGate('접근 키가 바뀌었어요. 새 접근 키를 넣거나, 시트 메뉴 때맞춤 › 휴대폰·웹앱 연결의 QR로 다시 열어 주세요.');
+  } catch (e) {}
+}
 
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7V20a1 1 0 0 1-1 1H15v-6H9v6H4.5a1 1 0 0 1-1-1z"/></symbol>
-  <symbol id="i-briefcase" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8.5 7V5.2A1.2 1.2 0 0 1 9.7 4h4.6a1.2 1.2 0 0 1 1.2 1.2V7M3 12.5h18"/></symbol>
-  <symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6" cy="6.5" r="2.8"/><circle cx="6" cy="17.5" r="2.8"/><path d="M8.4 8 20 18.5M8.4 16 20 5.5"/></symbol>
-  <symbol id="i-car" viewBox="0 0 24 24"><path d="M5 17H3.5v-4.5L5.6 7.6A1.6 1.6 0 0 1 7.1 6.5h9.8a1.6 1.6 0 0 1 1.5 1.1l2.1 4.9V17H19M3.5 12.5h17M9 17h6"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></symbol>
-  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.5-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.5 12 20 12 20z"/></symbol>
-  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1.5 1.5 0 0 1 0 2.1l-6.4 6.4a1.5 1.5 0 0 1-2.1 0z"/><circle cx="8" cy="8" r="1.4"/></symbol>
-  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.2"/><path d="M10.5 18h3"/></symbol>
-  <symbol id="i-coffee" viewBox="0 0 24 24"><path d="M4 9h12.5v5a5 5 0 0 1-5 5h-2.5a5 5 0 0 1-5-5zM16.5 10.5h1.2a2.6 2.6 0 0 1 0 5.2h-1.4M8 3.5v2.5M12 3.5v2.5"/></symbol>
-  <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3.5s6 6.4 6 10.8a6 6 0 0 1-12 0C6 9.9 12 3.5 12 3.5z"/></symbol>
-  <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.8 3.8a5 5 0 0 0-4.4 6.8L3.8 17.2a1.9 1.9 0 0 0 2.7 2.7l6.6-6.6a5 5 0 0 0 6.8-4.4l-2.8 1.4-2.6-1.2-1.2-2.6z"/></symbol>
-  <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M5 19.5C5 11 10.5 5 19.5 4.5 19.5 13 14 19 5.5 19.5M5 19.5l7-7"/></symbol>
-  <symbol id="i-book" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19"/></symbol>
-  <symbol id="i-wallet" viewBox="0 0 24 24"><rect x="3" y="6.5" width="18" height="14" rx="2"/><path d="M3 10.5h18M16 15h2M6 6.5l9-3 1.5 3"/></symbol>
-  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
-  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M11 3.5l1.7 4.6 4.6 1.7-4.6 1.7L11 16.1l-1.7-4.6-4.6-1.7 4.6-1.7zM18 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></symbol>
-  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
-  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5 10 17.5 19.5 7"/></symbol>
-  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
-  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18.5" cy="12" r="1.2"/></symbol>
-  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2.8 12h2.6M18.6 12h2.6M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></symbol>
-  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3.5 8.5A1.5 1.5 0 0 1 5 7h2.5l1.8-2.5h5.4L16.5 7H19a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z"/><circle cx="12" cy="13" r="3.4"/></symbol>
-  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.4-4.4"/></symbol>
-  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19.2 8.8a2 2 0 0 0 0-2.8l-1.2-1.2a2 2 0 0 0-2.8 0L4 16z"/></symbol>
-  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5 2.5 20h19zM12 10v4.5M12 17.2v.3"/></symbol>
-  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
-  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
-  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V11M10 20V5M16 20v-6M2.5 20.5h19"/></symbol>
-  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.2v4.6h-4.6"/></symbol>
-  <symbol id="i-history" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5M4 4v4.5h4.5M12 8v4l3 2"/></symbol>
-</svg>
-<script>window.__TTM_BUILD__='pages';</script>
-<script src="app.js?v=1.0.1"></script>
+function showGate(msg) {
+  $('#frame').style.display = 'none';
+  document.documentElement.classList.remove('app');
+  $('#gate').classList.remove('hide');
+  $('#gMsg').textContent = msg;
+  $('#gForm').classList.remove('hide');
+}
+
+function openApp(key) {
+  const m = measure();
+  $('#gate').classList.add('hide');
+  document.documentElement.classList.add('app');
+  frameBox = $('#frame');
+  frameBox.style.display = 'block';
+  const f = $('#app');
+  f.src = EXEC + '?k=' + encodeURIComponent(key) + '&sat=' + m.top + '&sab=' + m.bottom;
+  f.addEventListener('load', () => setTimeout(layout, 50));
+  layout();
+  // 홈 화면 앱은 처음 몇백 ms 동안 값이 0으로 나올 때가 있어 여러 번 다시 잼
+  [300, 1000, 2500].forEach(t => setTimeout(layout, t));
+  ['resize', 'orientationchange', 'pageshow'].forEach(ev => window.addEventListener(ev, () => setTimeout(layout, 80)));
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => setTimeout(layout, 80));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(heal, 80); });
+}
+
+function debugBox() {                            // 주소 끝에 &dbg=1 을 붙이면 화면 정보 표시(문제 확인용)
+  if (!/(^|[#&])dbg=1/.test(location.hash)) return;
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;left:8px;top:50%;z-index:9;background:#000c;color:#fff;font:12px/1.4 monospace;padding:8px;border-radius:8px;white-space:pre;pointer-events:none';
+  document.body.appendChild(d);
+  const up = () => { const m = measure(); d.textContent = ['앱모드 ' + m.standalone, '화면 ' + screen.width + 'x' + screen.height, '창 ' + innerWidth + 'x' + innerHeight,
+    '보이는 ' + m.vv, '안전영역 잰값 ' + m.rt + '/' + m.rb + ' → ' + m.top + '/' + m.bottom, '앱 상자 ' + Math.round($('#frame').getBoundingClientRect().height)].join('\n'); };
+  up(); setInterval(up, 1000);
+}
+function boot() {
+  setTimeout(debugBox, 0);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {});   // 예전 방식이 남긴 저장 화면 정리
+
+  $('#gForm').addEventListener('submit', ev => {
+    ev.preventDefault();
+    const text = $('#gKey').value.trim();
+    if (!text) return;
+    const l = parseLink(text), isLink = /^https?:/i.test(text);
+    const key = isLink ? l.key : text, url = FIXED || l.url || LS.get('ttaematchum.gasUrl');
+    if (!key || !EXEC_RE.test(url)) { $('#gMsg').textContent = isLink ? '연결 링크가 아니에요. 시트 메뉴 때맞춤 › 휴대폰·웹앱 연결의 링크를 넣어 주세요.' : '처음 연결은 시트 메뉴 때맞춤 › 휴대폰·웹앱 연결의 QR로 열거나 연결 링크를 통째로 붙여 넣어 주세요.'; return; }
+    remember(url, key);
+    keepInAddress(url, key);
+    location.reload();
+  });
+
+  const l = parseLink(location.href), saved = { url: LS.get('ttaematchum.gasUrl'), key: LS.get('ttaematchum.gasKey') };
+  // 주소는 반드시 키와 짝으로만 받음(저장된 키가 낯선 주소로 나가지 않게).
+  // 홈 화면 앱은 추가할 때의 주소로 늘 시작하므로, 나중에 새 키를 넣어 저장했다면 저장된 값이 우선
+  const linked = l.key && (FIXED || l.url) && !(isStandalone() && saved.key && (FIXED || saved.url));
+  const url = FIXED || (linked ? l.url : saved.url), key = linked ? l.key : saved.key;
+  if (!key || !EXEC_RE.test(url)) {
+    return showGate(FIXED ? '접근 키를 넣어 주세요. 한 번 넣으면 이 기기에 기억됩니다.' : '시트 메뉴 때맞춤 › 휴대폰·웹앱 연결의 QR로 열거나, 연결 링크를 붙여 넣어 주세요. 한 번 연결하면 이 기기에 기억됩니다.');
+  }
+  EXEC = url;
+  remember(url, key);
+  keepInAddress(url, key);
+  openApp(key);
+  checkKey(key);
+}
+boot();
+</script>
 </body>
 </html>
