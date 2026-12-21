@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="때맞춤">
+<meta name="theme-color" content="#191919">
+<title>때맞춤</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+html,body{margin:0;height:100%;background:#191919;color:#fff;font:16px/1.5 system-ui,-apple-system,"Apple SD Gothic Neo",sans-serif}
+html.app,html.app body{overflow:hidden;overscroll-behavior:none;background:#f3f3f1}
+.vp{position:fixed;inset:0;visibility:hidden;pointer-events:none}
+#probe{position:fixed;top:0;left:0;width:0;height:0;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);visibility:hidden}
+/* 앱 화면 상자: 화면 끝까지 채움(홈 화면 앱에서는 layout()이 높이를 실제 화면 높이로 바꿈) */
+.frame{position:fixed;top:0;right:0;bottom:0;left:0;background:#f3f3f1;display:none}
+.frame iframe{width:100%;height:100%;border:0;display:block}
+@media (prefers-color-scheme:dark){html.app,html.app body,.frame{background:#0e0e0f}}
+#gate{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;box-sizing:border-box;text-align:center}
+#gate img{width:84px;height:84px;border-radius:20px;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+#gate h1{font-size:20px;margin:0}
+#gate p{margin:0;color:#c2c2c2;font-size:14px;max-width:320px}
+#gate form{display:flex;flex-direction:column;gap:10px;width:100%;max-width:320px}
+#gate input{font-size:16px;padding:12px;border-radius:10px;border:1px solid #4a4a4c;background:#232325;color:#fff;min-width:0}
+#gate button{font-size:16px;padding:12px;border-radius:10px;border:0;background:#d23233;color:#fff;font-weight:700}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<div id="probe"></div>
+<div id="gate">
+  <img id="gIcon" src="apple-touch-icon.png" alt="">
+  <h1 id="gTitle">때맞춤</h1>
+  <p id="gMsg">불러오는 중…</p>
+  <form id="gForm" class="hide">
+    <input id="gKey" aria-label="접근 키 또는 연결 링크" spellcheck="false" placeholder="접근 키 또는 연결 링크" autocomplete="off" autocapitalize="off">
+    <button>열기</button>
+  </form>
+</div>
+<div class="vp" id="vp"></div>
+<div class="frame" id="frame"><iframe id="app" title="때맞춤" allow="clipboard-write"></iframe></div>
+<script>
+/* ===== 설정: Apps Script 웹앱 배포 주소(/exec)로 바꿔 주세요 =====
+ * 다른 앱(가계부·우리동·환율지기)과 같은 방식입니다. 비워 두면(배포ID 그대로) 시트 메뉴의 QR 링크에 든 주소를 씁니다. */
+const CONFIG = {
+  EXEC_URL: 'https://script.google.com/macros/s/AKfycbzBqlA9w5GR4jYPJS1IamXdwaek2umtSe_-dF5jaXSat1T5NumnGNVkj-s27sXS0UG6/exec'
+};
+
+const $ = s => document.querySelector(s);
+const LS = {
+  get: k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } },
+  set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} }
+};
+
+const EXEC_RE = /^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[\w-]+\/exec$/;
+const FIXED = EXEC_RE.test(CONFIG.EXEC_URL) ? CONFIG.EXEC_URL : '';
+let EXEC = '';
+
+/* 글에서 연결 정보 읽기: #u=주소&k=키 (새 QR) · ?u=주소&k=키 (예전 QR·홈 화면 아이콘) · …/exec?k=키 (대시보드 주소) */
+function parseLink(text) {
+  text = String(text || '').trim();
+  const q = n => { const m = text.match(new RegExp('[?#&]' + n + '=([^&#\\s]+)')); try { return m ? decodeURIComponent(m[1]).trim() : ''; } catch (e) { return ''; } };
+  let url = q('u') || text.split(/[?#]/)[0];
+  url = url.replace(/\/$/, '');
+  return { url: EXEC_RE.test(url) ? url : '', key: q('k') };
+}
+/* 연결 정보를 주소의 # 뒤에 남겨 둠: '홈 화면에 추가'한 앱도 이 주소로 시작하므로 키를 다시 묻지 않음.
+ * (# 뒤는 GitHub 서버로 보내지지 않음) */
+function keepInAddress(url, key) {
+  const dbg = /[#&]dbg=1/.test(location.hash) ? '&dbg=1' : '';
+  history.replaceState(null, '', location.pathname + '#' + (FIXED ? '' : 'u=' + encodeURIComponent(url) + '&') + 'k=' + encodeURIComponent(key) + dbg);
+}
+function remember(url, key) { LS.set('ttaematchum.gasUrl', url); LS.set('ttaematchum.gasKey', key); }   // 예전 화면과 같은 이름 → 이미 연결한 기기는 그대로
+
+/* ── 홈 화면 앱 화면 맞추기 (우리동·환율지기 시작 페이지와 같은 방식) ──
+ * iOS 홈 화면 앱(웹 앱으로 열기)에서는
+ *  1) 실행 직후 안전 영역(상태 막대·홈 막대) 값이 0으로 나오거나,
+ *  2) 창 높이가 상태 막대만큼 짧게 계산돼 아래에 빈 띠가 생깁니다(키보드를 열고 닫은 뒤에도).
+ * 그래서 홈 화면 앱일 때는 html·body·앱 상자 높이를 실제 화면 높이(screen)로 잡고,
+ * 0으로 나온 안전 영역은 기기 크기로 짐작해 채웁니다. Safari 탭에서 열면 보정하지 않습니다. */
+function isStandalone() {
+  return navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+}
+function measure() {
+  const cs = getComputedStyle($('#probe'));
+  const rt = Math.round(parseFloat(cs.paddingTop) || 0), rb = Math.round(parseFloat(cs.paddingBottom) || 0);
+  const sw = Math.min(screen.width, screen.height), sh = Math.max(screen.width, screen.height);
+  const portrait = window.innerHeight >= window.innerWidth;
+  const st = isStandalone();
+  let top = rt, bottom = rb;
+  if (st && portrait) {
+    const faceId = sh >= 812;                      // 홈 버튼 없는 아이폰
+    if (top < 20) top = sh >= 852 ? 59 : (faceId ? 47 : 20);  // 다이내믹 아일랜드 59 · 노치 47 · 홈 버튼 20
+    if (bottom < 10 && faceId) bottom = 34;
+  }
+  return { rt, rb, top: Math.min(top, 64), bottom: Math.min(bottom, 34), standalone: st, portrait,
+    full: st ? (portrait ? sh : sw) : 0, ih: window.innerHeight, vv: window.visualViewport ? Math.round(window.visualViewport.height) : 0, sh };
+}
+function keyboardOpen() {
+  return !!(window.visualViewport && window.visualViewport.height < window.innerHeight - 120);
+}
+let frameBox = null, frameWin = null, lastSent = '';
+function layout() {
+  if (!frameBox) return;
+  const m = measure();
+  if (m.standalone && m.full) {
+    const h = Math.max(m.full, window.innerHeight);
+    document.documentElement.style.height = h + 'px';
+    document.body.style.height = h + 'px';
+    frameBox.style.position = 'absolute';
+    frameBox.style.bottom = 'auto';
+    frameBox.style.height = h + 'px';
+  } else {
+    document.documentElement.style.height = document.body.style.height = '';
+    frameBox.style.position = frameBox.style.bottom = frameBox.style.height = '';
+  }
+  if (!keyboardOpen() && (window.scrollY || window.scrollX)) window.scrollTo(0, 0);
+  send(m);
+}
+/* 키보드를 닫은 뒤 iOS가 줄어든 화면 크기를 그대로 두는 문제: 전체 화면 요소를 한 번 숨겼다 보여 다시 계산 */
+function heal() {
+  const vp = $('#vp');
+  vp.style.display = 'none'; void vp.offsetHeight; vp.style.display = '';
+  if (!keyboardOpen()) window.scrollTo(0, 0);
+  layout();
+}
+function send(m) {
+  if (!frameWin) return;
+  const msg = { ttm: 'insets', top: m.top, bottom: m.bottom };
+  const key = JSON.stringify(msg);
+  if (key === lastSent) return;
+  lastSent = key;
+  try { frameWin.postMessage(msg, '*'); } catch (e) {}
+}
+
+function fromGoogle(origin) {
+  return /^https:\/\/([a-z0-9-]+\.)*(googleusercontent\.com|google\.com)$/.test(origin);
+}
+
+window.addEventListener('message', e => {
+  if (!fromGoogle(e.origin)) return;
+  const d = e.data;
+  if (!d || typeof d !== 'object' || !d.ttm) return;
+  if (d.ttm === 'hello') { frameWin = e.source; lastSent = ''; send(measure()); }
+  else if (d.ttm === 'blur') setTimeout(heal, 140);
+});
+
+/* 키가 정말 틀렸을 때만 다시 물어봄. 인터넷이 끊기거나 구글 응답이 늦은 것은 키 문제가 아니므로 묻지 않음 */
+async function checkKey(key) {
+  try {
+    const r = await fetch(EXEC + '?api=ping&k=' + encodeURIComponent(key), { redirect: 'follow' });
+    const j = await r.json();
+    if (j && j.ok === false && /접근 키/.test(j.error || '')) showGate('접근 키가 바뀌었어요. 새 접근 키를 넣거나, 시트 메뉴 때맞춤 › 휴대폰·웹앱 연결의 QR로 다시 열어 주세요.');
+  } catch (e) {}
+}
+
+function showGate(msg) {
+  $('#frame').style.display = 'none';
+  document.documentElement.classList.remove('app');
+  $('#gate').classList.remove('hide');
+  $('#gMsg').textContent = msg;
+  $('#gForm').classList.remove('hide');
+}
+
+function openApp(key) {
+  const m = measure();
+  $('#gate').classList.add('hide');
+  document.documentElement.classList.add('app');
+  frameBox = $('#frame');
+  frameBox.style.display = 'block';
+  const f = $('#app');
+  f.src = EXEC + '?k=' + encodeURIComponent(key) + '&sat=' + m.top + '&sab=' + m.bottom;
+  f.addEventListener('load', () => setTimeout(layout, 50));
+  layout();
+  // 홈 화면 앱은 처음 몇백 ms 동안 값이 0으로 나올 때가 있어 여러 번 다시 잼
+  [300, 1000, 2500].forEach(t => setTimeout(layout, t));
+  ['resize', 'orientationchange', 'pageshow'].forEach(ev => window.addEventListener(ev, () => setTimeout(layout, 80)));
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => setTimeout(layout, 80));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(heal, 80); });
+}
+
+function debugBox() {                            // 주소 끝에 &dbg=1 을 붙이면 화면 정보 표시(문제 확인용)
+  if (!/(^|[#&])dbg=1/.test(location.hash)) return;
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;left:8px;top:50%;z-index:9;background:#000c;color:#fff;font:12px/1.4 monospace;padding:8px;border-radius:8px;white-space:pre;pointer-events:none';
+  document.body.appendChild(d);
+  const up = () => { const m = measure(); d.textContent = ['앱모드 ' + m.standalone, '화면 ' + screen.width + 'x' + screen.height, '창 ' + innerWidth + 'x' + innerHeight,
+    '보이는 ' + m.vv, '안전영역 잰값 ' + m.rt + '/' + m.rb + ' → ' + m.top + '/' + m.bottom, '앱 상자 ' + Math.round($('#frame').getBoundingClientRect().height)].join('\n'); };
+  up(); setInterval(up, 1000);
+}
+function boot() {
+  setTimeout(debugBox, 0);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {});   // 예전 방식이 남긴 저장 화면 정리
+
+  $('#gForm').addEventListener('submit', ev => {
+    ev.preventDefault();
+    const text = $('#gKey').value.trim();
+    if (!text) return;
+    const l = parseLink(text), isLink = /^https?:/i.test(text);
+    const key = isLink ? l.key : text, url = FIXED || l.url || LS.get('ttaematchum.gasUrl');
+    if (!key || !EXEC_RE.test(url)) { $('#gMsg').textContent = isLink ? '연결 링크가 아니에요. 시트 메뉴 때맞춤 › 휴대폰·웹앱 연결의 링크를 넣어 주세요.' : '처음 연결은 시트 메뉴 때맞춤 › 휴대폰·웹앱 연결의 QR로 열거나 연결 링크를 통째로 붙여 넣어 주세요.'; return; }
+    remember(url, key);
+    keepInAddress(url, key);
+    location.reload();
+  });
+
+  const l = parseLink(location.href), saved = { url: LS.get('ttaematchum.gasUrl'), key: LS.get('ttaematchum.gasKey') };
+  // 주소는 반드시 키와 짝으로만 받음(저장된 키가 낯선 주소로 나가지 않게).
+  // 홈 화면 앱은 추가할 때의 주소로 늘 시작하므로, 나중에 새 키를 넣어 저장했다면 저장된 값이 우선
+  const linked = l.key && (FIXED || l.url) && !(isStandalone() && saved.key && (FIXED || saved.url));
+  const url = FIXED || (linked ? l.url : saved.url), key = linked ? l.key : saved.key;
+  if (!key || !EXEC_RE.test(url)) {
+    return showGate(FIXED ? '접근 키를 넣어 주세요. 한 번 넣으면 이 기기에 기억됩니다.' : '시트 메뉴 때맞춤 › 휴대폰·웹앱 연결의 QR로 열거나, 연결 링크를 붙여 넣어 주세요. 한 번 연결하면 이 기기에 기억됩니다.');
+  }
+  EXEC = url;
+  remember(url, key);
+  keepInAddress(url, key);
+  openApp(key);
+  checkKey(key);
+}
+boot();
+</script>
+</body>
+</html>
