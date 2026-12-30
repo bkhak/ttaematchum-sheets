@@ -8,6 +8,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="때맞춤">
 <meta name="theme-color" content="#191919">
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <title>때맞춤</title>
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -49,6 +51,7 @@ html.app,html.app body{overflow:hidden;overscroll-behavior:none;background:#f3f3
 const CONFIG = {
   EXEC_URL: 'https://script.google.com/macros/s/AKfycbzBqlA9w5GR4jYPJS1IamXdwaek2umtSe_-dF5jaXSat1T5NumnGNVkj-s27sXS0UG6/exec'
 };
+const APP_VER = '1.6';                           // app.html을 바꿔 올리면 이 숫자도 바꿉니다
 
 const $ = s => document.querySelector(s);
 const LS = {
@@ -142,19 +145,23 @@ function fromGoogle(origin) {
 }
 
 window.addEventListener('message', e => {
-  if (!fromGoogle(e.origin)) return;
+  const mine = e.origin === location.origin && e.source === $('#app').contentWindow;   // 같은 저장소의 app.html
+  if (!mine && !fromGoogle(e.origin)) return;
   const d = e.data;
   if (!d || typeof d !== 'object' || !d.ttm) return;
   if (d.ttm === 'hello') { frameWin = e.source; lastSent = ''; send(measure()); }
   else if (d.ttm === 'blur') setTimeout(heal, 140);
+  else if (mine && d.ttm === 'old') openLegacy();                // 데이터만 받는 방식이 안 되면 예전처럼 구글 화면을 엶
+  else if (mine && d.ttm === 'auth') showGate(KEY_CHANGED);
 });
 
+const KEY_CHANGED = '접근 키가 바뀌었어요. 새 접근 키를 넣거나, 시트 메뉴 때맞춤 › 휴대폰·웹앱 연결의 QR로 다시 열어 주세요.';
 /* 키가 정말 틀렸을 때만 다시 물어봄. 인터넷이 끊기거나 구글 응답이 늦은 것은 키 문제가 아니므로 묻지 않음 */
 async function checkKey(key) {
   try {
     const r = await fetch(EXEC + '?api=ping&k=' + encodeURIComponent(key), { redirect: 'follow' });
     const j = await r.json();
-    if (j && j.ok === false && /접근 키/.test(j.error || '')) showGate('접근 키가 바뀌었어요. 새 접근 키를 넣거나, 시트 메뉴 때맞춤 › 휴대폰·웹앱 연결의 QR로 다시 열어 주세요.');
+    if (j && j.ok === false && /접근 키/.test(j.error || '')) showGate(KEY_CHANGED);
   } catch (e) {}
 }
 
@@ -166,6 +173,7 @@ function showGate(msg) {
   $('#gForm').classList.remove('hide');
 }
 
+let legacy = false, openLegacy = () => {};
 function openApp(key) {
   const m = measure();
   $('#gate').classList.add('hide');
@@ -173,7 +181,15 @@ function openApp(key) {
   frameBox = $('#frame');
   frameBox.style.display = 'block';
   const f = $('#app');
-  f.src = EXEC + '?k=' + encodeURIComponent(key) + '&sat=' + m.top + '&sab=' + m.bottom;
+  const info = '&sat=' + m.top + '&sab=' + m.bottom;
+  // v1.6: 화면은 이 저장소의 app.html에서 바로 열고, 구글에서는 데이터만 받습니다
+  window.TTM = { url: EXEC, key: key };
+  openLegacy = () => {
+    if (legacy) return; legacy = true;
+    f.src = EXEC + '?k=' + encodeURIComponent(key) + info;
+    checkKey(key);
+  };
+  f.src = 'app.html?v=' + APP_VER + info;
   f.addEventListener('load', () => setTimeout(layout, 50));
   layout();
   // 홈 화면 앱은 처음 몇백 ms 동안 값이 0으로 나올 때가 있어 여러 번 다시 잼
@@ -220,7 +236,6 @@ function boot() {
   remember(url, key);
   keepInAddress(url, key);
   openApp(key);
-  checkKey(key);
 }
 boot();
 </script>
